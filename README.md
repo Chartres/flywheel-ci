@@ -38,7 +38,9 @@ Each product also carries `.github/dependabot.yml` with the `github-actions` eco
 | zizmor 1.33.1 on workflow and action files, offline | no (v1) | always |
 
 Report-only scanners write their findings to the job summary of the run. If a scanner cannot
-run, its step turns orange (failed, allowed) and the product still passes.
+run, its step turns orange (failed, allowed) and the product still passes. Trivy (its database
+unpacks to about 1.8 GB) needs 6 GB free on the runner and Semgrep 2 GB; below that they skip
+and say so, so the scans cannot fill the mini's shared disk under a product's blocking steps.
 
 Product-specific jobs (deploy, data checks) stay in the product's workflow with `needs: gate`.
 

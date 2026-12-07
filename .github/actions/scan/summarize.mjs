@@ -12,6 +12,8 @@ const OK_LICENCES = new Set(['notice', 'permissive', 'unencumbered']);
 const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN'];
 
 function load(name) {
+  const skipped = join(dir, `${name}.skipped`);
+  if (existsSync(skipped)) return { failed: readFileSync(skipped, 'utf8').trim() };
   try {
     return JSON.parse(readFileSync(join(dir, `${name}.json`), 'utf8'));
   } catch (err) {

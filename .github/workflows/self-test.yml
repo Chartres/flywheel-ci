@@ -61,6 +61,24 @@ jobs:
       - name: Scans
         id: scan
         uses: $/.github/actions/scan # nosemgrep: github-actions-mutable-action-tag
+      # A runner short of disk (the mini, 7 Dec): Trivy and Semgrep skip and say so, zizmor
+      # still runs, and the step turns orange instead of filling the disk.
+      - name: Scans on a full disk (must skip Trivy and Semgrep)
+        id: full
+        continue-on-error: true
+        env:
+          FLYWHEEL_MIN_FREE_GB: '100000'
+        uses: $/.github/actions/scan # nosemgrep: github-actions-mutable-action-tag
+      - name: Assert the disk guard skipped and reported
+        env:
+          OUTCOME: ${{ steps.full.outcome }}
+          VULNS: ${{ steps.full.outputs.trivy-vulnerabilities }}
+          SEMGREP: ${{ steps.full.outputs.semgrep-findings }}
+          ZIZMOR: ${{ steps.full.outputs.zizmor-findings }}
+        run: |
+          test "$OUTCOME" = failure || { echo "::error::a skipped scanner must turn the step orange"; exit 1; }
+          test -z "$VULNS$SEMGREP" || { echo "::error::Trivy/Semgrep ran despite the disk guard"; exit 1; }
+          test "${ZIZMOR:-0}" -ge 1 || { echo "::error::zizmor must still run"; exit 1; }
       - name: Assert every scanner found its plant
         env:
           AXE: ${{ steps.a11y.outputs.violations }}

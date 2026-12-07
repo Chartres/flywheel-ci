@@ -27,12 +27,24 @@ runs:
         zizmor=$("$lib/install.sh" zizmor) || exit 1
         uv=$("$lib/install.sh" uv) || exit 1
 
-        # Trivy downloads its vulnerability DB (mirror.gcr.io, anonymous) and runs in the
+        # Disk guard. Trivy's database unpacks to about 1.8 GB and Semgrep's venv to about 0.4 GB.
+        # The mini runs several products' jobs on one disk, so a scanner is skipped (and named
+        # in the summary) rather than starve a product's blocking steps of space.
+        # FLYWHEEL_MIN_FREE_GB moves both bars (the self-test sets it high to test the skip).
+        trivy_min=${FLYWHEEL_MIN_FREE_GB:-6} semgrep_min=${FLYWHEEL_MIN_FREE_GB:-2}
+        free_gb() { df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print int($4 / 1048576)}'; }
+
+        # Trivy fetches its vulnerability DB (mirror.gcr.io, anonymous) and runs in the
         # background while Semgrep installs and scans. Dev dependencies count: they run in CI.
-        "$trivy" fs . --scanners vuln,license --include-dev-deps --quiet --timeout 4m \
-          --cache-dir "$RUNNER_TEMP/trivy-cache" --format json --output "$out/trivy.json" \
-          2> "$out/trivy.log" &
-        trivy_pid=$!
+        trivy_pid=
+        if [ "$(free_gb)" -ge "$trivy_min" ]; then
+          ( "$trivy" fs . --scanners vuln,license --include-dev-deps --quiet --timeout 4m \
+              --cache-dir "$RUNNER_TEMP/trivy-cache" --format json --output "$out/trivy.json" \
+              2> "$out/trivy.log"; rc=$?; rm -rf "$RUNNER_TEMP/trivy-cache"; exit $rc ) &
+          trivy_pid=$!
+        else
+          echo "skipped: $(free_gb) GB free on the runner, needs $trivy_min" > "$out/trivy.skipped"
+        fi
 
         cfg=()
         [ -f zizmor.yml ] || [ -f .github/zizmor.yml ] || cfg=(--config "$GITHUB_ACTION_PATH/zizmor.yml")
@@ -45,16 +57,21 @@ runs:
         # checked against the hashes built into uv, into RUNNER_TEMP: no setup-python (it
         # cannot write /Users/runner on the mini) and nothing on the product's PATH.
         # UV_NO_CONFIG: a product's uv.toml or pyproject.toml must not steer this install.
-        export UV_NO_CONFIG=1 UV_CACHE_DIR="$RUNNER_TEMP/uv-cache" UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/uv-python"
+        export UV_NO_CONFIG=1 UV_NO_CACHE=1 UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/uv-python"
         venv="$RUNNER_TEMP/semgrep-venv"
-        { "$uv" venv --quiet --managed-python --python 3.13 "$venv" \
-          && "$uv" pip install --quiet --python "$venv/bin/python" \
-               --require-hashes --only-binary :all: -r "$GITHUB_ACTION_PATH/semgrep-requirements.txt" \
-          && "$venv/bin/semgrep" scan --config p/default --metrics off \
-               --disable-version-check --quiet --json --output "$out/semgrep.json" .
-        } > "$out/semgrep.log" 2>&1 || { cat "$out/semgrep.log"; echo failed > "$out/semgrep.failed"; }
+        if [ "$(free_gb)" -ge "$semgrep_min" ]; then
+          { "$uv" venv --quiet --managed-python --python 3.13 "$venv" \
+            && "$uv" pip install --quiet --python "$venv/bin/python" \
+                 --require-hashes --only-binary :all: -r "$GITHUB_ACTION_PATH/semgrep-requirements.txt" \
+            && "$venv/bin/semgrep" scan --config p/default --metrics off \
+                 --disable-version-check --quiet --json --output "$out/semgrep.json" .
+          } > "$out/semgrep.log" 2>&1 || { cat "$out/semgrep.log"; echo failed > "$out/semgrep.failed"; }
+          rm -rf "$venv" "$RUNNER_TEMP/uv-python"
+        else
+          echo "skipped: $(free_gb) GB free on the runner, needs $semgrep_min" > "$out/semgrep.skipped"
+        fi
 
-        wait "$trivy_pid" || { cat "$out/trivy.log"; echo failed > "$out/trivy.failed"; }
+        if [ -n "$trivy_pid" ]; then wait "$trivy_pid" || { cat "$out/trivy.log"; echo failed > "$out/trivy.failed"; }; fi
         # Findings never fail this step; summarize.mjs fails it if a scanner did not produce a report.
         exit 0
     - name: Summary
