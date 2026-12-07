@@ -1,0 +1,61 @@
+# Flywheel web gate: the one CI job every web product calls.
+# A product's ci.yml holds a few lines (see README); everything below changes here, once.
+# Blocks only on truth: typecheck, test, build, e2e. Each step runs only if the product has it.
+name: web-gate
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Folder with package.json ('.', 'app', 'web').
+        type: string
+        default: .
+      node-version:
+        type: string
+        default: '22'
+
+jobs:
+  gate:
+    # The one place the Linux image is chosen. Private repos can move to the Mac mini with
+    # their FLYWHEEL_RUNNER variable (flywheel docs/standards/runners.md); public repos stay hosted.
+    runs-on: ${{ vars.FLYWHEEL_RUNNER == 'mini' && fromJSON('["self-hosted","flywheel-mini"]') || 'ubuntu-26.04' }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck --if-present
+      - run: npm test --if-present
+      - name: Build
+        run: npm run build --if-present
+        env: # the shared flywheel-core platform env, same names in every web product
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      # Signals contract: main's build must carry the analytics config (flywheel signals-contract.md).
+      - name: Analytics guard
+        if: github.ref == 'refs/heads/main' && hashFiles(format('{0}/scripts/check-analytics.mjs', inputs.working-directory)) != ''
+        run: node scripts/check-analytics.mjs dist
+      - name: E2E
+        id: e2e
+        run: |
+          if ls playwright.config.* >/dev/null 2>&1; then
+            npx playwright install --with-deps chromium
+            npx playwright test
+          else
+            echo "no playwright.config: e2e skipped"
+          fi
+      - name: Upload e2e report
+        if: failure() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            ${{ inputs.working-directory }}/playwright-report
+            ${{ inputs.working-directory }}/test-results
+          retention-days: 7

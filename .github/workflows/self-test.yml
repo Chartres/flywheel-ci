@@ -1,0 +1,11 @@
+# Runs the gate on the fixture app before a change reaches main, where every product picks it up.
+name: self-test
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  fixture:
+    uses: ./.github/workflows/web-gate.yml
+    with:
+      working-directory: fixture

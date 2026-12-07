@@ -1,0 +1,10 @@
+{
+  "name": "flywheel-ci-fixture",
+  "private": true,
+  "scripts": {
+    "typecheck": "node -e \"process.exit(0)\"",
+    "test": "node --test",
+    "build": "mkdir -p dist && echo '<!doctype html><title>ok</title><h1>ok</h1>' > dist/index.html"
+  },
+  "devDependencies": { "@playwright/test": "^1.65.2" }
+}
