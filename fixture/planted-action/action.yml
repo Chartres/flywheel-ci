@@ -1,0 +1,13 @@
+# Planted for the self-test: zizmor must report this composite action (report-only).
+# Nothing uses it.
+name: planted
+description: unpinned action and template injection, on purpose
+inputs:
+  title:
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+    - shell: bash
+      run: echo "${{ inputs.title }}"

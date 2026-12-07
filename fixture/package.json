@@ -4,7 +4,10 @@
   "scripts": {
     "typecheck": "node -e \"process.exit(0)\"",
     "test": "node --test",
-    "build": "mkdir -p dist && echo '<!doctype html><title>ok</title><h1>ok</h1>' > dist/index.html"
+    "build": "mkdir -p dist && echo '<!doctype html><title>ok</title><h1>ok</h1><img src=\"data:,\">' > dist/index.html"
   },
-  "devDependencies": { "@playwright/test": "^1.65.2" }
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "lodash": "4.17.20"
+  }
 }

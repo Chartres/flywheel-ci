@@ -1,0 +1,20 @@
+# Accessibility check (axe-core) on the built index route. Report-only in v1.
+# Runs in the product's working directory after its build and e2e; see axe.mjs.
+name: flywheel a11y
+description: axe-core on dist/index.html in the product's Playwright Chromium (report-only)
+inputs:
+  working-directory:
+    default: .
+outputs:
+  violations:
+    value: ${{ steps.axe.outputs.violations }}
+runs:
+  using: composite
+  steps:
+    - id: axe
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        axe=$("$GITHUB_ACTION_PATH/../lib/install.sh" axe-core)
+        node "$GITHUB_ACTION_PATH/axe.mjs" "$axe"

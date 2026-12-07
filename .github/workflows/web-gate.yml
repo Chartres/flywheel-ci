@@ -1,6 +1,9 @@
 # Flywheel web gate: the one CI job every web product calls.
 # A product's ci.yml holds a few lines (see README); everything below changes here, once.
-# Blocks only on truth: typecheck, test, build, e2e. Each step runs only if the product has it.
+# Blocks only on truth: secrets, typecheck, test, build, e2e. Each step runs only if the product
+# has it. Trivy, Semgrep, zizmor and axe report to the job summary and do not block in v1.
+# Every action is pinned by commit SHA; the scanners by version and SHA-256 (.github/actions).
+# `$/` is this repo at the running commit (Semgrep reads it as a mutable tag, hence nosemgrep).
 name: web-gate
 on:
   workflow_call:
@@ -13,6 +16,9 @@ on:
         type: string
         default: '22'
 
+permissions:
+  contents: read
+
 jobs:
   gate:
     # The one place the Linux image is chosen. Private repos can move to the Mac mini with
@@ -23,16 +29,23 @@ jobs:
       run:
         working-directory: ${{ inputs.working-directory }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # No credentials left in .git/config: npm lifecycle scripts run later in this job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
           cache: npm
           cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+      # Blocking, and before npm ci so no dependency code has run yet.
+      - name: Secrets (gitleaks)
+        uses: $/.github/actions/secrets # nosemgrep: github-actions-mutable-action-tag
       - run: npm ci
       - run: npm run typecheck --if-present
       - run: npm test --if-present
       - name: Build
+        id: build
         run: npm run build --if-present
         env: # the shared flywheel-core platform env, same names in every web product
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -52,10 +65,24 @@ jobs:
           fi
       - name: Upload e2e report
         if: failure() && steps.e2e.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: |
             ${{ inputs.working-directory }}/playwright-report
             ${{ inputs.working-directory }}/test-results
           retention-days: 7
+      # Report-only (v1): findings land in the job summary; a scanner that breaks shows as a
+      # failed-but-allowed step and never blocks a product.
+      - name: Accessibility (axe, report-only)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.e2e.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: $/.github/actions/a11y # nosemgrep: github-actions-mutable-action-tag
+        with:
+          working-directory: ${{ inputs.working-directory }}
+      - name: Scans (Trivy, Semgrep, zizmor; report-only)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 8
+        uses: $/.github/actions/scan # nosemgrep: github-actions-mutable-action-tag

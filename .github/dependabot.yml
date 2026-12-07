@@ -1,0 +1,16 @@
+# Weekly PRs for the SHA-pinned actions (workflows and the composite actions) and the hashed
+# Semgrep lockfile. Scanner binaries in .github/actions/lib/install.sh are bumped by hand (README).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 } # let a hijacked release be caught before it reaches us
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: pip
+    directory: /.github/actions/scan
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 } # let a hijacked release be caught before it reaches us
+    groups:
+      semgrep: { patterns: ["*"] }
