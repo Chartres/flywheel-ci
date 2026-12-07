@@ -9,7 +9,7 @@ const dir = process.argv[2];
 const MAX_ROWS = 30;
 // Trivy licence categories that need no action for a product that ships a web bundle.
 const OK_LICENCES = new Set(['notice', 'permissive', 'unencumbered']);
-const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
+const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'INFO', 'UNKNOWN'];
 
 function load(name) {
   try {
@@ -66,7 +66,7 @@ if (semgrep.failed) {
   const res = semgrep.results ?? [];
   outputs['semgrep-findings'] = res.length;
   const parseErrors = (semgrep.errors ?? []).length;
-  md.push(`### Semgrep (p/default): ${res.length} finding${res.length === 1 ? '' : 's'}${res.length ? ` (${bySeverity(res, (r) => ({ ERROR: 'HIGH', WARNING: 'MEDIUM', INFO: 'LOW' })[r.extra?.severity] ?? 'UNKNOWN')})` : ''}${parseErrors ? `, ${parseErrors} file(s) partly unparsed` : ''}.${note('semgrep')}`, '');
+  md.push(`### Semgrep (p/default): ${res.length} finding${res.length === 1 ? '' : 's'}${res.length ? ` (${bySeverity(res, (r) => ({ ERROR: 'HIGH', WARNING: 'MEDIUM', INFO: 'INFO' })[r.extra?.severity] ?? 'UNKNOWN')})` : ''}${parseErrors ? `, ${parseErrors} file(s) partly unparsed` : ''}.${note('semgrep')}`, '');
   if (res.length) {
     md.push(table(['Severity', 'Rule', 'Location'],
       res.map((r) => [r.extra?.severity, r.check_id.split('.').pop(), `${r.path}:${r.start?.line}`])), '');
@@ -80,7 +80,7 @@ if (zizmor.failed || !Array.isArray(zizmor)) {
   md.push(`### zizmor: did not run (${zizmor.failed ?? 'unexpected report'})`, '');
 } else {
   outputs['zizmor-findings'] = zizmor.length;
-  const sev = (f) => ({ High: 'HIGH', Medium: 'MEDIUM', Low: 'LOW', Informational: 'UNKNOWN' })[f.determinations?.severity] ?? 'UNKNOWN';
+  const sev = (f) => ({ High: 'HIGH', Medium: 'MEDIUM', Low: 'LOW', Informational: 'INFO' })[f.determinations?.severity] ?? 'UNKNOWN';
   md.push(`### zizmor (workflows): ${zizmor.length} finding${zizmor.length === 1 ? '' : 's'}${zizmor.length ? ` (${bySeverity(zizmor, sev)})` : ''}.${note('zizmor')}`, '');
   if (zizmor.length) {
     md.push(table(['Severity', 'Audit', 'Location'], zizmor.map((f) => {

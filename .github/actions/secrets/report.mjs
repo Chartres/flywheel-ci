@@ -1,12 +1,21 @@
 // Turns gitleaks JSON reports into a job-summary table, one annotation per finding and the
 // step's exit code. Prints rule, file, line and commit; never the secret (gitleaks runs with
 // --redact, and the Secret/Match fields are not read here).
+//   node report.mjs --token                  prints a random GitHub-token-shaped string (ghp_ + 36)
 //   node report.mjs --canary canary.json     exits 1 unless the planted token was found
 //   node report.mjs tree.json commits.json   exits 1 if any report has a finding
 import { readFileSync, appendFileSync } from 'node:fs';
+import { randomInt } from 'node:crypto';
 
 const args = process.argv.slice(2);
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
+
+// Not `tr -dc ... </dev/urandom | head`: on the mini runner SIGPIPE is ignored and tr never exits.
+if (args[0] === '--token') {
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  console.log('ghp_' + Array.from({ length: 36 }, () => abc[randomInt(abc.length)]).join(''));
+  process.exit(0);
+}
 
 if (args[0] === '--canary') {
   const found = read(args[1]);

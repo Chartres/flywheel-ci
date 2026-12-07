@@ -27,7 +27,7 @@ jobs:
           node-version: '22'
       # A token generated now, so no secret-shaped string ever sits in this repo's history.
       - name: Plant a secret
-        run: printf 'export const token = "ghp_%s";\n' "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 36 || true)" > fixture/planted-secret.mjs
+        run: printf 'export const token = "%s";\n' "$(node .github/actions/secrets/report.mjs --token)" > fixture/planted-secret.mjs
       - name: Secret scan on the planted secret (must fail)
         id: leak
         continue-on-error: true
