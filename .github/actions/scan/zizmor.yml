@@ -1,0 +1,9 @@
+# Used only when the product has no zizmor.yml of its own.
+# The shared gate is pinned by tag (@v1, moved on each release, see the flywheel-ci README);
+# every other action must be pinned by commit SHA.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        Chartres/*: ref-pin
+        "*": hash-pin

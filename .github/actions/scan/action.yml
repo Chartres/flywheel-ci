@@ -1,0 +1,65 @@
+# Report-only scanners: Trivy (dependency vulnerabilities and licences), Semgrep CE (code),
+# zizmor (workflow files). Findings go to the job summary and never fail the gate in v1; the
+# step fails only when a scanner itself cannot run, and the gate marks that step
+# continue-on-error so the product still ships. No token is passed to any scanner.
+name: flywheel scan
+description: Trivy fs, Semgrep CE and zizmor, report-only, summary in the job summary
+outputs:
+  trivy-vulnerabilities:
+    value: ${{ steps.summary.outputs.trivy-vulnerabilities }}
+  trivy-licences:
+    value: ${{ steps.summary.outputs.trivy-licences }}
+  semgrep-findings:
+    value: ${{ steps.summary.outputs.semgrep-findings }}
+  zizmor-findings:
+    value: ${{ steps.summary.outputs.zizmor-findings }}
+runs:
+  using: composite
+  steps:
+    # Semgrep needs CPython <= 3.14 wheels; the runner's own Python may be newer or absent.
+    # update-environment: false keeps this Python off the PATH of the product's later steps.
+    - id: py
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.13'
+        update-environment: false
+    - name: Run scanners
+      shell: bash
+      env:
+        PYTHON: ${{ steps.py.outputs.python-path }}
+      run: |
+        set -uo pipefail
+        lib="$GITHUB_ACTION_PATH/../lib"
+        out="$RUNNER_TEMP/flywheel-scan"; mkdir -p "$out"
+        cd "$GITHUB_WORKSPACE"
+        trivy=$("$lib/install.sh" trivy) || exit 1
+        zizmor=$("$lib/install.sh" zizmor) || exit 1
+
+        # Trivy downloads its vulnerability DB (mirror.gcr.io, anonymous) and runs in the
+        # background while Semgrep installs and scans. Dev dependencies count: they run in CI.
+        "$trivy" fs . --scanners vuln,license --include-dev-deps --quiet --timeout 4m \
+          --cache-dir "$RUNNER_TEMP/trivy-cache" --format json --output "$out/trivy.json" \
+          2> "$out/trivy.log" &
+        trivy_pid=$!
+
+        cfg=()
+        [ -f zizmor.yml ] || [ -f .github/zizmor.yml ] || cfg=(--config "$GITHUB_ACTION_PATH/zizmor.yml")
+        "$zizmor" . --offline --no-progress --format json "${cfg[@]}" > "$out/zizmor.json" 2> "$out/zizmor.log"
+        rc=$?
+        # 0 = clean, 10-14 = findings by severity; anything else is zizmor failing.
+        if [ "$rc" -ne 0 ] && [ "$rc" -lt 10 ]; then cat "$out/zizmor.log"; echo "zizmor exit $rc" > "$out/zizmor.failed"; fi
+
+        { "$PYTHON" -m venv "$RUNNER_TEMP/semgrep-venv" \
+          && "$RUNNER_TEMP/semgrep-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
+               --require-hashes --only-binary :all: -r "$GITHUB_ACTION_PATH/semgrep-requirements.txt" \
+          && "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan --config p/default --metrics off \
+               --disable-version-check --quiet --json --output "$out/semgrep.json" .
+        } > "$out/semgrep.log" 2>&1 || { cat "$out/semgrep.log"; echo failed > "$out/semgrep.failed"; }
+
+        wait "$trivy_pid" || { cat "$out/trivy.log"; echo failed > "$out/trivy.failed"; }
+        # Findings never fail this step; summarize.mjs fails it if a scanner did not produce a report.
+        exit 0
+    - name: Summary
+      id: summary
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/summarize.mjs" "$RUNNER_TEMP/flywheel-scan"

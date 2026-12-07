@@ -1,11 +1,72 @@
 # Runs the gate on the fixture app before a change reaches main, where every product picks it up.
+# fixture: the gate exactly as a product calls it; it must pass.
+# scanners: each new check must find what fixture/ plants (README, "Self-test"), and a
+# planted secret must fail the blocking secret scan.
 name: self-test
 on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
   fixture:
-    uses: ./.github/workflows/web-gate.yml
+    uses: $/.github/workflows/web-gate.yml
     with:
       working-directory: fixture
+
+  scanners:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      # A token generated now, so no secret-shaped string ever sits in this repo's history.
+      - name: Plant a secret
+        run: printf 'export const token = "ghp_%s";\n' "$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 36 || true)" > fixture/planted-secret.mjs
+      - name: Secret scan on the planted secret (must fail)
+        id: leak
+        continue-on-error: true
+        uses: $/.github/actions/secrets
+      - name: Assert the secret scan blocked
+        env:
+          OUTCOME: ${{ steps.leak.outcome }}
+          FINDINGS: ${{ steps.leak.outputs.findings }}
+        run: |
+          test "$OUTCOME" = failure || { echo "::error::secret scan passed with a planted secret"; exit 1; }
+          test "$FINDINGS" = 1 || { echo "::error::expected 1 finding, got '$FINDINGS'"; exit 1; }
+          rm fixture/planted-secret.mjs
+      - name: Install and build the fixture
+        working-directory: fixture
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Accessibility
+        id: a11y
+        uses: $/.github/actions/a11y
+        with:
+          working-directory: fixture
+      - name: Scans
+        id: scan
+        uses: $/.github/actions/scan
+      - name: Assert every scanner found its plant
+        env:
+          AXE: ${{ steps.a11y.outputs.violations }}
+          VULNS: ${{ steps.scan.outputs.trivy-vulnerabilities }}
+          LICENCES: ${{ steps.scan.outputs.trivy-licences }}
+          SEMGREP: ${{ steps.scan.outputs.semgrep-findings }}
+          ZIZMOR: ${{ steps.scan.outputs.zizmor-findings }}
+        run: |
+          fail=0
+          check() { if [ "${2:-0}" -ge 1 ]; then echo "ok: $1 = $2"; else echo "::error::$1 found nothing (got '${2}')"; fail=1; fi; }
+          check "axe violations (fixture img without alt, html without lang)" "$AXE"
+          check "Trivy vulnerabilities (fixture lodash 4.17.20)" "$VULNS"
+          check "Trivy licences checked" "$LICENCES"
+          check "Semgrep findings (fixture/src/planted.mjs)" "$SEMGREP"
+          check "zizmor findings (fixture/planted-action)" "$ZIZMOR"
+          exit $fail
