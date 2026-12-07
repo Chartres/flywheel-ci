@@ -40,6 +40,13 @@ jobs:
           test "$OUTCOME" = failure || { echo "::error::secret scan passed with a planted secret"; exit 1; }
           test "$FINDINGS" = 1 || { echo "::error::expected 1 finding, got '$FINDINGS'"; exit 1; }
           rm fixture/planted-secret.mjs
+      # A product with a build but no Playwright (epso-trainer): axe must skip, not fail.
+      - name: Make a product without Playwright
+        run: mkdir -p no-e2e/dist && echo '{}' > no-e2e/package.json && echo '<h1>x</h1>' > no-e2e/dist/index.html
+      - name: Accessibility without Playwright (must skip cleanly)
+        uses: $/.github/actions/a11y # nosemgrep: github-actions-mutable-action-tag
+        with:
+          working-directory: no-e2e
       - name: Install and build the fixture
         working-directory: fixture
         run: |

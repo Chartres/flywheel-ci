@@ -1,11 +1,12 @@
 // Gate-side accessibility check: serves the built dist/ on localhost, opens the index route in
 // the product's own Playwright Chromium, injects axe-core (pinned by SHA-256 in install.sh) and
 // reports WCAG 2.x A/AA violations to the job summary. Report-only: findings exit 0.
-// Skips with a note when the product has no dist/index.html or no @playwright/test.
+// Skips with a note when the product has no dist/index.html, no playwright.config.* or no
+// @playwright/test.
 //   node axe.mjs <axe.min.js>      (run from the product's working directory)
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, extname, resolve, sep } from 'node:path';
 
@@ -24,6 +25,11 @@ const output = (k, v) => process.env.GITHUB_OUTPUT && appendFileSync(process.env
 
 if (!existsSync(join(root, 'index.html'))) {
   summary('### Accessibility (axe): skipped, no dist/index.html after the build.');
+  process.exit(0);
+}
+// The gate's e2e step installs Chromium only when a playwright.config.* exists.
+if (!readdirSync('.').some((f) => f.startsWith('playwright.config.'))) {
+  summary('### Accessibility (axe): skipped, no playwright.config (no browser installed to run axe in).');
   process.exit(0);
 }
 let chromium;
