@@ -3,6 +3,7 @@
 # Blocks only on truth: secrets, typecheck, test, build, e2e. Each step runs only if the product
 # has it. Trivy, Semgrep, zizmor and axe report to the job summary and do not block in v1.
 # Every action is pinned by commit SHA; the scanners by version and SHA-256 (.github/actions).
+# `$/` is this repo at the running commit (Semgrep reads it as a mutable tag, hence nosemgrep).
 name: web-gate
 on:
   workflow_call:
@@ -39,7 +40,7 @@ jobs:
           cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
       # Blocking, and before npm ci so no dependency code has run yet.
       - name: Secrets (gitleaks)
-        uses: $/.github/actions/secrets
+        uses: $/.github/actions/secrets # nosemgrep: github-actions-mutable-action-tag
       - run: npm ci
       - run: npm run typecheck --if-present
       - run: npm test --if-present
@@ -77,11 +78,11 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.e2e.outcome == 'success' }}
         continue-on-error: true
         timeout-minutes: 3
-        uses: $/.github/actions/a11y
+        uses: $/.github/actions/a11y # nosemgrep: github-actions-mutable-action-tag
         with:
           working-directory: ${{ inputs.working-directory }}
       - name: Scans (Trivy, Semgrep, zizmor; report-only)
         if: ${{ !cancelled() }}
         continue-on-error: true
         timeout-minutes: 8
-        uses: $/.github/actions/scan
+        uses: $/.github/actions/scan # nosemgrep: github-actions-mutable-action-tag

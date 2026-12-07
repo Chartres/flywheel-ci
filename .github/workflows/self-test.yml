@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   fixture:
-    uses: $/.github/workflows/web-gate.yml
+    uses: $/.github/workflows/web-gate.yml # nosemgrep: github-actions-mutable-action-tag
     with:
       working-directory: fixture
 
@@ -31,7 +31,7 @@ jobs:
       - name: Secret scan on the planted secret (must fail)
         id: leak
         continue-on-error: true
-        uses: $/.github/actions/secrets
+        uses: $/.github/actions/secrets # nosemgrep: github-actions-mutable-action-tag
       - name: Assert the secret scan blocked
         env:
           OUTCOME: ${{ steps.leak.outcome }}
@@ -48,12 +48,12 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Accessibility
         id: a11y
-        uses: $/.github/actions/a11y
+        uses: $/.github/actions/a11y # nosemgrep: github-actions-mutable-action-tag
         with:
           working-directory: fixture
       - name: Scans
         id: scan
-        uses: $/.github/actions/scan
+        uses: $/.github/actions/scan # nosemgrep: github-actions-mutable-action-tag
       - name: Assert every scanner found its plant
         env:
           AXE: ${{ steps.a11y.outputs.violations }}
