@@ -16,17 +16,8 @@ outputs:
 runs:
   using: composite
   steps:
-    # Semgrep needs CPython <= 3.14 wheels; the runner's own Python may be newer or absent.
-    # update-environment: false keeps this Python off the PATH of the product's later steps.
-    - id: py
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-      with:
-        python-version: '3.13'
-        update-environment: false
     - name: Run scanners
       shell: bash
-      env:
-        PYTHON: ${{ steps.py.outputs.python-path }}
       run: |
         set +e -uo pipefail  # the runner starts bash with -e; exit codes are read one by one below
         lib="$GITHUB_ACTION_PATH/../lib"
@@ -34,6 +25,7 @@ runs:
         cd "$GITHUB_WORKSPACE"
         trivy=$("$lib/install.sh" trivy) || exit 1
         zizmor=$("$lib/install.sh" zizmor) || exit 1
+        uv=$("$lib/install.sh" uv) || exit 1
 
         # Trivy downloads its vulnerability DB (mirror.gcr.io, anonymous) and runs in the
         # background while Semgrep installs and scans. Dev dependencies count: they run in CI.
@@ -49,10 +41,16 @@ runs:
         # 0 = clean, 10-14 = findings by severity; anything else is zizmor failing.
         if [ "$rc" -ne 0 ] && [ "$rc" -lt 10 ]; then cat "$out/zizmor.log"; echo "zizmor exit $rc" > "$out/zizmor.failed"; fi
 
-        { "$PYTHON" -m venv "$RUNNER_TEMP/semgrep-venv" \
-          && "$RUNNER_TEMP/semgrep-venv/bin/python" -m pip install --quiet --disable-pip-version-check \
+        # Semgrep needs CPython <= 3.14. uv (pinned above) fetches a standalone CPython 3.13,
+        # checked against the hashes built into uv, into RUNNER_TEMP: no setup-python (it
+        # cannot write /Users/runner on the mini) and nothing on the product's PATH.
+        # UV_NO_CONFIG: a product's uv.toml or pyproject.toml must not steer this install.
+        export UV_NO_CONFIG=1 UV_CACHE_DIR="$RUNNER_TEMP/uv-cache" UV_PYTHON_INSTALL_DIR="$RUNNER_TEMP/uv-python"
+        venv="$RUNNER_TEMP/semgrep-venv"
+        { "$uv" venv --quiet --managed-python --python 3.13 "$venv" \
+          && "$uv" pip install --quiet --python "$venv/bin/python" \
                --require-hashes --only-binary :all: -r "$GITHUB_ACTION_PATH/semgrep-requirements.txt" \
-          && "$RUNNER_TEMP/semgrep-venv/bin/semgrep" scan --config p/default --metrics off \
+          && "$venv/bin/semgrep" scan --config p/default --metrics off \
                --disable-version-check --quiet --json --output "$out/semgrep.json" .
         } > "$out/semgrep.log" 2>&1 || { cat "$out/semgrep.log"; echo failed > "$out/semgrep.failed"; }
 

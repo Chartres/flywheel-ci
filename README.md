@@ -88,11 +88,14 @@ metrics off and no login, zizmor runs `--offline`.
   `checksums.txt` after `sigstore verify identity --bundle trivy_X_checksums.txt.sigstore.json
   --cert-identity https://github.com/aquasecurity/trivy/.github/workflows/reusable-release.yaml@refs/tags/vX
   --cert-oidc-issuer https://token.actions.githubusercontent.com`, zizmor's after
-  `gh attestation verify <file> -R zizmorcore/zizmor`, gitleaks' from its `checksums.txt`.
+  `gh attestation verify <file> -R zizmorcore/zizmor` (uv: `-R astral-sh/uv`), gitleaks' from
+  its `checksums.txt`.
   The Trivy GitHub Action and setup-trivy are not used: 76 of their 77 tags were hijacked in
   March 2026.
 - **Semgrep** installs from `.github/actions/scan/semgrep-requirements.txt` with
-  `pip --require-hashes`; the file's header has the command that regenerates it.
+  `uv pip install --require-hashes` into a standalone CPython 3.13 that the pinned uv fetches
+  and checks itself (no setup-python: it cannot write `/Users/runner` on the mini). The file's
+  header has the command that regenerates it.
 
 ### Release
 

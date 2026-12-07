@@ -3,7 +3,7 @@
 # into $RUNNER_TEMP/flywheel-tools and prints the binary's path. A mismatch stops the step.
 # Pins: release binaries only, no setup-* actions (the Trivy action's tags were hijacked in
 # March 2026). To bump a tool, change its version and both hashes; Trivy hashes come from its
-# sigstore-signed checksums file, zizmor's from its GitHub attestation (see README).
+# sigstore-signed checksums file, zizmor's and uv's from their GitHub attestations (README).
 set -euo pipefail
 tool=$1
 
@@ -32,6 +32,12 @@ case "$tool-$plat" in
   zizmor-darwin-arm64)
     url=https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-apple-darwin.tar.gz
     sha=68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011 ;;
+  uv-linux-x64)
+    url=https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz
+    sha=f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9 ;;
+  uv-darwin-arm64)
+    url=https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-apple-darwin.tar.gz
+    sha=9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5 ;;
   axe-core-*) # platform-independent npm tarball; unpacks to package/axe.min.js
     url=https://registry.npmjs.org/axe-core/-/axe-core-4.14.1.tgz
     sha=e6b0ce02b84d892e2e33e403485e7f3d6c29e2be6df65daf44d89ba564139745 ;;
@@ -52,5 +58,6 @@ tar -xzf "$archive" -C "$dir"
 rm -f "$archive"
 case "$tool" in
   axe-core) echo "$dir/package/axe.min.js" ;;
-  *) chmod +x "$dir/$tool"; echo "$dir/$tool" ;;
+  uv) echo "$dir/${url##*/}" | sed 's/\.tar\.gz$/\/uv/' ;;
+  *) echo "$dir/$tool" ;;
 esac
