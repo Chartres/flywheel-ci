@@ -26,16 +26,23 @@ Each product also carries `.github/dependabot.yml` with the `github-actions` eco
 
 ## What the gate runs
 
+One pipeline with a fast merge gate (decided 9 Dec 2026). A pull request runs the secret scan,
+`npm ci`, typecheck, test and build: about a minute. Everything slower runs on the push to main
+after merge (and on `workflow_dispatch`). A red main run is caught by lake's red alert
+(`actions/redalert.py`, every 5 minutes: a product's main red for 60 minutes with nothing newer
+green pushes one message) and fixed forward. A product's own jobs with `needs: gate` (a deploy)
+still wait for the whole gate on main, so a red e2e there holds that deploy.
+
 | Step | Blocks? | Runs when |
 |---|---|---|
 | Secrets (gitleaks 8.30.1): the tree, plus every commit of a pull request | yes | always, before `npm ci` |
 | `npm ci`, `typecheck`, `test`, `build` | yes | each script the product defines |
 | Analytics guard | yes | on main, if `scripts/check-analytics.mjs` exists |
-| Playwright e2e | yes | if `playwright.config.*` exists |
-| Accessibility (axe-core 4.14.1, WCAG 2.2 A/AA) on the built index route | no (v1) | after a passing build and e2e, if `dist/index.html` and `@playwright/test` exist |
-| Trivy 0.77.0 filesystem scan: dependency vulnerabilities (dev included) and licences | no (v1) | always |
-| Semgrep CE 1.188.0, `p/default` rules | no (v1) | always |
-| zizmor 1.33.1 on workflow and action files, offline | no (v1) | always |
+| Playwright e2e | the main run (alert, fix forward) | after merge, if `playwright.config.*` exists |
+| Accessibility (axe-core 4.14.1, WCAG 2.2 A/AA) on the built index route | no (v1) | after merge, after a passing build and e2e, if `dist/index.html` and `@playwright/test` exist |
+| Trivy 0.77.0 filesystem scan: dependency vulnerabilities (dev included) and licences | no (v1) | after merge |
+| Semgrep CE 1.188.0, `p/default` rules | no (v1) | after merge |
+| zizmor 1.33.1 on workflow and action files, offline | no (v1) | after merge |
 
 Report-only scanners write their findings to the job summary of the run. If a scanner cannot
 run, its step turns orange (failed, allowed) and the product still passes. Trivy (its database
