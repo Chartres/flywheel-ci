@@ -14,6 +14,7 @@ jobs:
     uses: $/.github/workflows/web-gate.yml # nosemgrep: github-actions-mutable-action-tag
     with:
       working-directory: fixture
+      e2e-on-pr: true # the e2e, axe and scan steps must be proven here before products run them on main
 
   scanners:
     runs-on: ubuntu-26.04

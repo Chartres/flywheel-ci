@@ -1,7 +1,10 @@
 # Flywheel web gate: the one CI job every web product calls.
 # A product's ci.yml holds a few lines (see README); everything below changes here, once.
-# Blocks only on truth: secrets, typecheck, test, build, e2e. Each step runs only if the product
-# has it. Trivy, Semgrep, zizmor and axe report to the job summary and do not block in v1.
+# One pipeline, fast gate (flywheel docs/standards/ci.template.yml): on a pull request it runs the
+# fast checks only: secrets, typecheck, test, build. Playwright e2e, axe and the scanners run after
+# merge, on the push to main (and workflow_dispatch); a red main run alerts (lake redalert) and is
+# fixed forward. Each step runs only if the product has it. Trivy, Semgrep, zizmor and axe report
+# to the job summary and do not block in v1.
 # Every action is pinned by commit SHA; the scanners by version and SHA-256 (.github/actions).
 # `$/` is this repo at the running commit (Semgrep reads it as a mutable tag, hence nosemgrep).
 name: web-gate
@@ -15,6 +18,10 @@ on:
       node-version:
         type: string
         default: '22'
+      e2e-on-pr:
+        description: Run e2e, axe and the scanners on pull requests too (the self-test does; products do not).
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,8 +61,10 @@ jobs:
       - name: Analytics guard
         if: github.ref == 'refs/heads/main' && hashFiles(format('{0}/scripts/check-analytics.mjs', inputs.working-directory)) != ''
         run: node scripts/check-analytics.mjs dist
+      # After merge only: on a pull request this step is skipped (the merge gate is the steps above).
       - name: E2E
         id: e2e
+        if: github.event_name != 'pull_request' || inputs.e2e-on-pr
         run: |
           if ls playwright.config.* >/dev/null 2>&1; then
             npx playwright install --with-deps chromium
@@ -82,7 +91,7 @@ jobs:
         with:
           working-directory: ${{ inputs.working-directory }}
       - name: Scans (Trivy, Semgrep, zizmor; report-only)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || inputs.e2e-on-pr) }}
         continue-on-error: true
         timeout-minutes: 8
         uses: $/.github/actions/scan # nosemgrep: github-actions-mutable-action-tag
